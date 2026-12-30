@@ -14,9 +14,9 @@ English: [README-en.md](README-en.md)
 - 同一材料有多个配方时，悬停图标显示缩小版配方页
 - 右侧「用途」按钮：查看当前配方产物可以用于哪些配方
 
-插件版本：`1.1.0`　插件 GUID：`com.casualtiesunknown.recipeingredientjump`
+插件版本：`1.1.5`　插件 GUID：`com.casualtiesunknown.recipeingredientjump`
 
-支持 **Steam 正式版（v1.0）** 与 **Demo**（同一 DLL 通用）。
+支持 **Steam 正式版（v1.1.0）** 与 **Demo**（同一 DLL 通用）。
 
 ## 功能与使用
 
@@ -60,7 +60,7 @@ English: [README-en.md](README-en.md)
 BepInEx/plugins/RecipeIngredientJump/RecipeIngredientJump.dll
 ```
 
-3. 启动游戏，日志出现 `材料跳转配方 v1.1.0 已加载` 即安装成功
+3. 启动游戏，日志出现 `材料跳转配方 v1.1.5 已加载` 即安装成功
 
 ## 配置
 
@@ -75,6 +75,7 @@ BepInEx/plugins/RecipeIngredientJump/RecipeIngredientJump.dll
 | `ShowUsesButton` | `true` | 在制作页右侧显示「用途」按钮 |
 | `UsesButtonYOffset` | `-1` | 用途按钮相对面板右上角的 Y 偏移；`-1` 表示自动（检测到 EMI 时排在 EMI 标签下方） |
 | `HideCandidatesWhenSatisfied` | `true` | 材料行已满足（背包中有可用材料）时隐藏右侧的多配方候选图标；关闭则始终显示 |
+| `DebugLog` | `false` | 记录每次点击命中的配方/材料与跳转目标（排查跳错材料时打开） |
 
 ## 公开 API
 
@@ -114,7 +115,7 @@ foreach (RecipeUsage usage in usages)
 
 ## 兼容性
 
-- **游戏版本**：支持 Steam 正式版（v1.0）与 Demo，同一 DLL 通用（两者 `Assembly-CSharp` 的插件所需接口已核对一致）
+- **游戏版本**：自动识别 Steam 正式版 1.1.0 的三参数材料文本接口及旧版（1.0、Demo）的两参数接口。
 - **EMI for CU**：用途按钮自动排在 EMI 的「配方 / 合成树 / 图鉴」标签下方，不会重叠
 - **无额外依赖**：悬停预览卡片的原生 UI 风格为插件自带实现（贴图/字体取自游戏本体，样式规范参考 NativeUILib），**不需要**安装 NativeUILib 或其它前置模组
 - **QoL Unknown / ItemCountDisplay**：本插件只追加 TMP link 与自己创建的图标，不修改其它 mod 的对象
@@ -144,7 +145,41 @@ foreach (RecipeUsage usage in usages)
 dotnet build -c Release
 ```
 
-编译成功后会自动把 DLL 复制到 `BepInEx/plugins/RecipeIngredientJump/`。
+编译成功后会自动把 DLL 复制到 `BepInEx/plugins/RecipeIngredientJump/`。只编译不部署可加 `-p:SkipDeploy=true`。
+编译后在 PowerShell 7.2 或更高版本运行 `./tests/PreviewSmoke.ps1` 做离线检查；可用 `-GameRoot` 指定另一版本的游戏目录。
+
+## 更新日志
+
+### 1.1.5
+
+- 适配游戏 1.1.0，修复悬停多配方图标时无法显示预览的问题。预览仍按行列出重复材料，不合并数量。
+- 同页刷新时保留有效图标，快速切换时旧图标不再关闭新预览。点击图标时由图标本身接收按下和点击事件。
+
+### 1.1.4
+
+- 同一帧里其它 mod（如 QoL Unknown「Ingredient Recipe Lookup」）也跳转时，目标已选中就不再重复
+  `SelectRecipe`：不再出现“咔哒”响两次、面板重复刷新。
+- 核对「进入 L.R.D. 配方点自动注射器 → 跳到一堆电线」这条反馈：L.R.D. 配方第 5 项是自动注射器（索引 4），
+  自动注射器配方第 5 项正是一堆电线（索引 4）。1.1.3 起点击按「配方 + 材料标识」解析并在帧末执行，
+  不会再按新页面的行号二次解析，因此不会再跳到“同位置”的另一种材料。
+
+### 1.1.3
+
+- 修复**真正的根因**：制作页材料文本上同时挂有 QoL Unknown「Ingredient Recipe Lookup」的点击处理器与本插件的处理器。
+  第一个处理器跳转后，游戏会立刻用 `ForceMeshUpdate` 把文本换成新配方的材料列表，第二个处理器仍按同一次点击的
+  屏幕坐标解析新文本，于是点到新页面上“那个位置”的材料 —— 表现为点「废料板」跳到「废料块」、点「柔性玻璃」跳到「生化流体」。
+  现在：按下鼠标时就把目标（配方 + 材料序号）解析成快照，并把跳转延迟到帧末执行，同帧内其它处理器读到的仍是旧文本。
+- 补齐程序集版本号（`AssemblyVersion` / `FileVersion` / `InformationalVersion`），不再显示 `v0.0.0.0`。
+
+### 1.1.2
+
+- 修复「材料顺序错位」导致点错材料：不再按“第几个标记行 = 第几个材料”的位置推断，改为按行首显示名匹配
+  `recipe.items`；链接 id 里同时带上配方与材料标识，点击时按标识重新定位。
+- 修复文本被其它 mod 重写（如 EMI 的「剩余材料」列表只显示未满足的材料、QoL 的可用性标记）后点错材料：
+  没有链接时按点中那一行的文字匹配材料再跳转。
+- 点击时用「这份文本所属的配方」解析（置顶配方 HUD 用置顶配方），不再一律用 `selectedRecipe`。
+- 置顶配方 HUD 的材料行也支持点击跳转。
+- 新增 `DebugLog` 配置，可记录每次点击命中的配方/材料与跳转目标。
 
 ## 鸣谢
 
