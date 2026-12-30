@@ -11,6 +11,7 @@ namespace CasualtiesUnknown.RecipeIngredientJump
         private const float MaxScreenHeightRatio = 0.6f;
 
         private static GameObject cardRoot;
+        private static RecipeJumpIconHandler owner;
         private static RectTransform cardRect;
         private static Canvas cardCanvas;
         private static TextMeshProUGUI nameText;
@@ -19,23 +20,35 @@ namespace CasualtiesUnknown.RecipeIngredientJump
         private static TextMeshProUGUI ingredientsText;
         private static TextMeshProUGUI infoText;
 
-        internal static void Show(int recipeIndex, RectTransform anchor)
+        internal static void Refresh()
         {
-            if (!RecipeIngredientJumpPlugin.ShowRecipePreview.Value) return;
-            if (Recipes.recipes == null) return;
-            if (recipeIndex < 0 || recipeIndex >= Recipes.recipes.Count) return;
+            if (owner != null) Show(owner);
+        }
 
-            var recipe = Recipes.recipes[recipeIndex];
-            if (recipe?.result == null) return;
-
-            var cam = PlayerCamera.main;
-            if (cam == null || cam.craftingPanel == null) return;
-
+        internal static void Show(RecipeJumpIconHandler icon)
+        {
             try
             {
+                var cam = PlayerCamera.main;
+                if (icon == null || !icon.isActiveAndEnabled || !CanPreview(cam))
+                {
+                    Hide();
+                    return;
+                }
+
+                var recipe = RecipeJumpService.RecipeByIndex(icon.recipeIndex);
+                if (recipe?.result == null)
+                {
+                    Hide();
+                    return;
+                }
+
+                var anchor = (RectTransform)icon.transform;
                 EnsureCard(cam, anchor);
                 if (cardRoot == null) return;
 
+                owner = icon;
+                cardRect.SetAsLastSibling();
                 cardRoot.SetActive(true);
                 Populate(cam, recipe);
                 PositionCard(anchor);
@@ -48,13 +61,30 @@ namespace CasualtiesUnknown.RecipeIngredientJump
             }
         }
 
-        internal static void Hide()
+        private static bool CanPreview(PlayerCamera cam) =>
+            RecipeIngredientJumpPlugin.Enabled.Value && RecipeIngredientJumpPlugin.ShowMultiRecipeIcons.Value &&
+            RecipeIngredientJumpPlugin.ShowRecipePreview.Value && cam != null && cam.craftingPanel != null &&
+            cam.craftingPanel.activeInHierarchy;
+
+        internal static void CheckVisibility()
         {
+            if (owner == null || !owner.isActiveAndEnabled || !CanPreview(PlayerCamera.main)) Hide();
+        }
+
+        internal static void HideFor(RecipeJumpIconHandler icon)
+        {
+            if (ReferenceEquals(owner, icon)) Hide();
+        }
+
+        private static void Hide()
+        {
+            owner = null;
             if (cardRoot != null) cardRoot.SetActive(false);
         }
 
         internal static void DestroyCard()
         {
+            Hide();
             if (cardRoot != null)
             {
                 UnityEngine.Object.Destroy(cardRoot);
@@ -71,18 +101,18 @@ namespace CasualtiesUnknown.RecipeIngredientJump
 
         private static void EnsureCard(PlayerCamera cam, RectTransform anchor)
         {
-            if (cardRoot != null) return;
-
             var canvas = anchor != null ? anchor.GetComponentInParent<Canvas>() : null;
             if (canvas == null) canvas = cam.mainCanvas;
             if (canvas == null && GlobalDark.main != null) canvas = GlobalDark.main.canvas;
+            if (cardRoot != null && cardCanvas != null && cardCanvas == canvas) return;
+            DestroyCard();
             if (canvas == null) return;
 
             cardCanvas = canvas;
             cardRoot = new GameObject("RecipeJumpPreview", typeof(RectTransform));
             NativeStyle.SetUiLayer(cardRoot);
             cardRoot.transform.SetParent(canvas.transform, false);
-            cardRoot.transform.SetAsLastSibling();
+            cardRoot.AddComponent<CanvasGroup>().blocksRaycasts = false;
 
             cardRect = (RectTransform)cardRoot.transform;
             cardRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -200,7 +230,7 @@ namespace CasualtiesUnknown.RecipeIngredientJump
             if (ingredientsText != null)
             {
                 var items = recipe.GetItemsForRecipeThorough();
-                ingredientsText.text = cam.IngredientTextForRecipe(recipe, items);
+                ingredientsText.text = IngredientText.ForPreview(cam, recipe, items);
             }
 
             if (infoText != null)
@@ -290,11 +320,6 @@ namespace CasualtiesUnknown.RecipeIngredientJump
 
     internal class RecipeJumpPreviewBehaviour : MonoBehaviour
     {
-        private void Update()
-        {
-            var cam = PlayerCamera.main;
-            if (cam == null || cam.craftingPanel == null || !cam.craftingPanel.activeSelf)
-                RecipeJumpPreview.Hide();
-        }
+        private void Update() => RecipeJumpPreview.CheckVisibility();
     }
 }

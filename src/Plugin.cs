@@ -10,7 +10,7 @@ namespace CasualtiesUnknown.RecipeIngredientJump
     {
         public const string PluginGuid = "com.casualtiesunknown.recipeingredientjump";
         public const string PluginName = "材料跳转配方";
-        public const string PluginVersion = "1.1.0";
+        public const string PluginVersion = "1.1.5";
 
         public static RecipeIngredientJumpPlugin Instance;
         internal static ManualLogSource Log;
@@ -22,6 +22,7 @@ namespace CasualtiesUnknown.RecipeIngredientJump
         internal static ConfigEntry<bool> ShowUsesButton;
         internal static ConfigEntry<float> UsesButtonYOffset;
         internal static ConfigEntry<bool> HideCandidatesWhenSatisfied;
+        internal static ConfigEntry<bool> DebugLog;
 
         private Harmony harmony;
 
@@ -44,6 +45,8 @@ namespace CasualtiesUnknown.RecipeIngredientJump
                 "用途按钮相对面板右上角的 Y 偏移；-1 表示自动（检测到 EMI 时排在 EMI 标签下方）");
             HideCandidatesWhenSatisfied = Config.Bind("General", "HideCandidatesWhenSatisfied", true,
                 "材料行已满足（背包中有可用材料）时隐藏右侧的多配方候选图标；关闭则始终显示");
+            DebugLog = Config.Bind("General", "DebugLog", false,
+                "调试日志：记录每次点击命中的配方/材料与跳转目标，排查跳错材料时使用");
 
             harmony = new Harmony(PluginGuid);
             harmony.PatchAll();
@@ -60,7 +63,7 @@ namespace CasualtiesUnknown.RecipeIngredientJump
             catch
             {
             }
-            RecipeJumpService.DestroyIcons();
+            Patches.SelectedRecipePatch.DestroyIcons();
             RecipeJumpPreview.DestroyCard();
             RecipeUsesUi.Destroy();
         }
